@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The System Behind the Choice</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:     #ffffff;
+      --fg:     #1d1d1f;
+      --muted:  #6e6e73;
+      --subtle: #f5f5f7;
+      --border: #d2d2d7;
+      --red:    #ff3b30;
+      --ease:   cubic-bezier(0.25, 0.1, 0.25, 1);
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text',
+                   'Helvetica Neue', Arial, sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ── Timer bar ── */
+    #timer-track {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%;
+      height: 2px;
+      background: var(--border);
+      z-index: 100;
+      opacity: 0;
+      transition: opacity 0.5s var(--ease);
+    }
+    #timer-track.visible { opacity: 1; }
+    #timer-fill {
+      height: 100%;
+      background: var(--fg);
+      width: 100%;
+    }
+
+    /* ── HUD ── */
+    #hud {
+      position: fixed;
+      top: 20px; left: 50%;
+      transform: translateX(-50%);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      color: var(--muted);
+      z-index: 100;
+      white-space: nowrap;
+    }
+
+    /* ── Screens ── */
+    .screen {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 88px 48px 64px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.45s var(--ease);
+    }
+    .screen.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    /* ── Intro ── */
+    #intro-screen { gap: 20px; text-align: center; }
+
+    #intro-screen h1 {
+      font-size: clamp(32px, 5vw, 52px);
+      font-weight: 600;
+      letter-spacing: -0.025em;
+      line-height: 1.05;
+      color: var(--fg);
+    }
+
+    #intro-screen p {
+      font-size: 17px;
+      font-weight: 400;
+      color: var(--muted);
+      max-width: 380px;
+      line-height: 1.65;
+      margin-top: 4px;
+    }
+
+    #intro-screen .cta-btn { margin-top: 12px; }
+
+    /* ── Choice ── */
+    #choice-screen { gap: 44px; }
+
+    #stage-prompt {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--muted);
+      letter-spacing: 0.02em;
+      text-align: center;
+      min-height: 18px;
+    }
+
+    #button-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+      max-width: 840px;
+      transition: opacity 0.22s var(--ease);
+    }
+
+    .choice-btn {
+      background: var(--subtle);
+      color: var(--fg);
+      border: 1px solid var(--border);
+      font-family: inherit;
+      font-weight: 400;
+      letter-spacing: -0.01em;
+      cursor: pointer;
+      border-radius: 980px;
+      transition: background 0.18s var(--ease),
+                  border-color 0.18s var(--ease),
+                  transform 0.12s var(--ease),
+                  color 0.18s var(--ease);
+    }
+    .choice-btn:hover {
+      background: var(--fg);
+      border-color: var(--fg);
+      color: #fff;
+    }
+    .choice-btn:active { transform: scale(0.96); }
+
+    .choice-btn.system-pick {
+      background: var(--red) !important;
+      border-color: var(--red) !important;
+      color: #fff !important;
+      animation: pulse 0.28s var(--ease);
+      pointer-events: none;
+    }
+    @keyframes pulse {
+      0%,100% { transform: scale(1); }
+      50%      { transform: scale(1.07); }
+    }
+
+    /* ── End ── */
+    #end-screen { gap: 20px; text-align: center; }
+
+    #end-screen h1 {
+      font-size: clamp(28px, 4vw, 44px);
+      font-weight: 600;
+      letter-spacing: -0.025em;
+      line-height: 1.1;
+    }
+
+    #end-screen .stats {
+      font-size: 13px;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    #end-screen .reflection {
+      font-size: 17px;
+      font-weight: 400;
+      color: var(--muted);
+      max-width: 480px;
+      line-height: 1.7;
+      margin-top: 8px;
+    }
+
+    #end-screen .ghost-btn { margin-top: 16px; }
+
+    /* ── Shared buttons ── */
+    .cta-btn {
+      display: inline-flex;
+      align-items: center;
+      background: var(--fg);
+      color: #fff;
+      border: none;
+      padding: 14px 28px;
+      font-size: 15px;
+      font-weight: 400;
+      font-family: inherit;
+      letter-spacing: -0.01em;
+      cursor: pointer;
+      border-radius: 980px;
+      transition: background 0.18s var(--ease), transform 0.12s var(--ease);
+    }
+    .cta-btn:hover  { background: #3a3a3c; }
+    .cta-btn:active { transform: scale(0.97); }
+
+    .ghost-btn {
+      display: inline-flex;
+      align-items: center;
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 11px 24px;
+      font-size: 13px;
+      font-weight: 400;
+      font-family: inherit;
+      letter-spacing: -0.01em;
+      cursor: pointer;
+      border-radius: 980px;
+      transition: border-color 0.18s var(--ease),
+                  color 0.18s var(--ease),
+                  transform 0.12s var(--ease);
+    }
+    .ghost-btn:hover  { border-color: var(--fg); color: var(--fg); }
+    .ghost-btn:active { transform: scale(0.97); }
+  </style>
+</head>
+<body>
+
+<div id="timer-track"><div id="timer-fill"></div></div>
+<div id="hud"></div>
+
+<!-- ── Intro ── -->
+<div id="intro-screen" class="screen active">
+  <h1>You are free to choose.</h1>
+  <p>Ten stages. Each one gives you options.<br>Pick freely — there are no wrong answers.</p>
+  <button class="cta-btn" onclick="startGame()">Begin</button>
+</div>
+
+<!-- ── Choice ── -->
+<div id="choice-screen" class="screen">
+  <div id="stage-prompt"></div>
+  <div id="button-grid"></div>
+</div>
+
+<!-- ── End ── -->
+<div id="end-screen" class="screen">
+  <h1 id="end-title"></h1>
+  <div class="stats" id="end-stats"></div>
+  <p class="reflection" id="end-reflection"></p>
+  <button class="ghost-btn" onclick="restart()">Start Over</button>
+</div>
+
+<script>
+  /* ── Config ── */
+  const STAGES = [
+    { count: 20, ms: 8000 },
+    { count: 16, ms: 6500 },
+    { count: 13, ms: 5200 },
+    { count: 10, ms: 4000 },
+    { count:  8, ms: 3000 },
+    { count:  6, ms: 2000 },
+    { count:  4, ms: 1200 },
+    { count:  3, ms:  700 },
+    { count:  2, ms:  380 },
+    { count:  1, ms:  120 },
+  ];
+
+  const PROMPTS = [
+    "Make a choice.",
+    "You still have options.",
+    "Choose carefully.",
+    "Decide.",
+    "Pick one.",
+    "Hurry.",
+    "Choose.",
+    "Now.",
+    "Quick.",
+    "",
+  ];
+
+  const LABELS = [
+    "Continue", "Get Started", "Accept & Continue", "I Agree", "Subscribe",
+    "Sign Up Free", "Try for Free", "Download Now", "Install", "Allow Access",
+    "Enable Notifications", "Connect", "Confirm", "Proceed", "Accept All",
+    "Learn More", "Add to Cart", "Checkout", "Buy Now", "Upgrade",
+    "Join Now", "Enable", "Allow", "Skip", "Select", "Choose Plan",
+    "Start Free Trial", "Opt In", "Submit", "Next", "Yes, Continue",
+    "Allow Cookies", "Agree", "Done", "OK", "Enter", "Open", "Explore",
+    "Customize", "Get Access",
+  ];
+
+  /* Button padding + font scale by option count */
+  function btnStyle(count) {
+    if (count >= 12) return { padding: '10px 15px', fontSize: '12px' };
+    if (count >= 7)  return { padding: '12px 20px', fontSize: '13px' };
+    if (count >= 4)  return { padding: '14px 26px', fontSize: '14px' };
+    if (count === 3) return { padding: '16px 32px', fontSize: '15px' };
+    if (count === 2) return { padding: '18px 44px', fontSize: '15px' };
+    return               { padding: '20px 64px', fontSize: '16px' };
+  }
+
+  /* ── State ── */
+  let stageIdx     = 0;
+  let userChoices  = 0;
+  let sysChoices   = 0;
+  let autoTimer    = null;
+  let moving       = false;
+
+  /* ── Helpers ── */
+  function shuffle(arr) {
+    const a = [...arr];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  function showScreen(id) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+  }
+
+  /* ── Timer ── */
+  function startTimer(ms) {
+    const fill = document.getElementById('timer-fill');
+    fill.style.transition = 'none';
+    fill.style.width = '100%';
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      fill.style.transition = `width ${ms}ms linear`;
+      fill.style.width = '0%';
+    }));
+    autoTimer = setTimeout(onSysChoice, ms);
+  }
+
+  function clearTimer() {
+    clearTimeout(autoTimer);
+    autoTimer = null;
+  }
+
+  /* ── Render ── */
+  function renderStage() {
+    const { count, ms } = STAGES[stageIdx];
+    const grid   = document.getElementById('button-grid');
+    const prompt = document.getElementById('stage-prompt');
+    const hud    = document.getElementById('hud');
+    const style  = btnStyle(count);
+
+    clearTimer();
+    moving = false;
+
+    hud.textContent    = `Stage ${stageIdx + 1} of ${STAGES.length}`;
+    prompt.textContent = PROMPTS[stageIdx];
+
+    grid.style.opacity = '0';
+    grid.innerHTML = '';
+
+    shuffle(LABELS).slice(0, count).forEach(label => {
+      const btn = document.createElement('button');
+      btn.className   = 'choice-btn';
+      btn.textContent = label;
+      Object.assign(btn.style, style);
+      btn.onclick = onUserChoice;
+      grid.appendChild(btn);
+    });
+
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      grid.style.opacity = '1';
+    }));
+
+    startTimer(ms);
+  }
+
+  /* ── Choice handlers ── */
+  function onUserChoice() {
+    if (moving) return;
+    clearTimer();
+    userChoices++;
+    advance();
+  }
+
+  function onSysChoice() {
+    if (moving) return;
+    sysChoices++;
+    const btns = document.querySelectorAll('.choice-btn');
+    btns.forEach(b => { b.style.pointerEvents = 'none'; });
+    if (btns.length) {
+      btns[Math.floor(Math.random() * btns.length)].classList.add('system-pick');
+    }
+    setTimeout(advance, 290);
+  }
+
+  function advance() {
+    if (moving) return;
+    moving = true;
+    const grid = document.getElementById('button-grid');
+    grid.style.opacity = '0';
+    setTimeout(() => {
+      stageIdx++;
+      if (stageIdx >= STAGES.length) showEnd();
+      else renderStage();
+    }, 240);
+  }
+
+  /* ── End screen ── */
+  function showEnd() {
+    clearTimer();
+    document.getElementById('timer-track').classList.remove('visible');
+    document.getElementById('hud').textContent = '';
+
+    const title      = document.getElementById('end-title');
+    const stats      = document.getElementById('end-stats');
+    const reflection = document.getElementById('end-reflection');
+
+    if (sysChoices === 0) {
+      title.textContent      = "You chose every time.";
+      reflection.textContent = "You were fast enough. But every option was already curated. The environment was already designed. The feeling of freedom was part of the system.";
+    } else if (sysChoices <= 2) {
+      title.textContent      = "Some choices weren't yours.";
+      reflection.textContent = "You made most of the choices. But the system closed the window before you could finish. Does the ratio matter — or is the architecture what counts?";
+    } else {
+      title.textContent      = "The system chose for you.";
+      reflection.textContent = "You weren't slow. There simply wasn't enough time. Freedom was the design, not the reality. The system gave you the feeling of choice without the substance of it.";
+    }
+
+    stats.textContent =
+      `You chose ${userChoices} time${userChoices !== 1 ? 's' : ''}`
+      + `  ·  The system chose ${sysChoices} time${sysChoices !== 1 ? 's' : ''}`;
+
+    showScreen('end-screen');
+  }
+
+  /* ── Entry points ── */
+  function startGame() {
+    stageIdx    = 0;
+    userChoices = 0;
+    sysChoices  = 0;
+    moving      = false;
+    document.getElementById('timer-track').classList.add('visible');
+    showScreen('choice-screen');
+    renderStage();
+  }
+
+  function restart() {
+    startGame();
+  }
+</script>
+</body>
+</html>
